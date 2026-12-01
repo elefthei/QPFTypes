@@ -63,8 +63,7 @@ structure DataView where
   type?           : Option Syntax
   ctors           : Array CtorView
   derivingClasses : Array DerivingClassView
-  /-- The declaration docstring, and whether it's Verso -/
-  docString?      : Option (TSyntax ``Lean.Parser.Command.docComment × Bool)
+  docString?      : Option (TSyntax ``Lean.Parser.Command.docComment)
   -- further elements are changed from inductiveView
   command         : DataCommand
   liveBinders     : TSyntaxArray ``Parser.Term.binderIdent
@@ -278,7 +277,7 @@ def dataSyntaxToView (modifiers : Modifiers) (decl : Syntax) : TermElabM DataVie
       if ctorModifiers.docString?.isSome then
         logErrorAt leadingDocComment "Duplicate doc string"
       ctorModifiers := { ctorModifiers with
-        docString? := some (⟨leadingDocComment⟩, doc.verso.get (← getOptions)) }
+        docString? := some ⟨leadingDocComment⟩ }
     if ctorModifiers.isPrivate && modifiers.isPrivate then
       let hint ← do
         let .original .. := modifiersStx.getHeadInfo | pure .nil
@@ -302,7 +301,7 @@ def dataSyntaxToView (modifiers : Modifiers) (decl : Syntax) : TermElabM DataVie
     let (binders, type?) := expandOptDeclSig ctor[4]
     addDeclarationRangesFromSyntax ctorName ctor ctor[3]
     if modifiers.isMeta then
-      modifyEnv (addMeta · ctorName)
+      modifyEnv (markMeta · ctorName)
     return { ref := ctor, declId := ctor[3], modifiers := ctorModifiers, declName := ctorName, binders := binders, type? := type? : CtorView }
   let classes ← getOptDerivingClasses decl[6]
 

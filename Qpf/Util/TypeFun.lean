@@ -27,8 +27,8 @@ namespace TypeFun
   theorem reverseArgs_involution (F : TypeFun n) :
     F.reverseArgs.reverseArgs = F :=
   by
-    unfold reverseArgs
-    simp only [Vec.reverse_involution]
+    funext α
+    exact congrArg F (Vec.reverse_involution (v := (α : Vec (Type _) _)))
 
   def curriedAux : {n : Nat} → TypeFun n → CurriedTypeFun n
     | 0,    F => fun _ => F !![]

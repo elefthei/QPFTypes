@@ -170,22 +170,13 @@ namespace Vec
         dsimp only [toList, last, DVec.last, ofList, append1, List.length_cons, Nat.succ_eq_add_one]
         show HEq (v .fz) (v <| cast _ Fin2.fz)
         apply hcongr <;> (try solve | intros; rfl)
-        simp_heq
-        apply hcongr <;> (try solve | intros; rfl)
-        simp
+        exact HEq.symm (HEq.trans (cast_heq _ _) (by congr 1; simp))
       case succ.fs n ih i =>
         dsimp[ofList, toList, append1, drop]
 
         apply HEq.trans (@ih (fun i => v (.fs i)) i);
         apply hcongr <;> (try solve | intros; rfl)
-        simp_heq
-        apply hcongr;
-        case H₂ => apply cast_heq
-        case H₃ => apply congrArg; simp
-        case H₄ => intro _; apply congrArg; simp
-
-        apply hcongr <;> (try solve | intros; rfl);
-        simp
+        exact HEq.trans (b := Fin2.fs i) (by congr 1 <;> first | simp | exact cast_heq _ _) (cast_heq _ _).symm
 
   theorem ofList_toList_iso' {v : Vec α n} :
     HEq (fun (j : PFin2.{u} (toList v).length) => ofList (toList v) j.toFin2)

@@ -48,7 +48,7 @@ instance : MvQPF List' :=
       case H₁ =>
         apply hcongr
         . rfl
-        . simp[Vec.toList_length_eq_n]
+        . exact heq_of_eq (congrArg ULift.up Vec.toList_length_eq_n)
         . intro _; rfl
         . trivial
 
@@ -56,7 +56,7 @@ instance : MvQPF List' :=
         apply HEq.funext
         . funext i;
           fin_cases i
-          simp[ListPFunctor]
+          exact congrArg (fun m => PFin2 m → Γ Fin2.fz) Vec.toList_length_eq_n
         · intro i
           fin_cases i
           apply HEq.trans Vec.ofList_toList_iso'
@@ -69,9 +69,7 @@ instance : MvQPF List' :=
         funext i
         fin_cases i
 
-        simp only [ListPFunctor, TypeVec.Arrow, DVec];
-        have : List.length (unbox { fst := { down := n }, snd := v }) = n := by simp
-        simp[this]
+        exact congrArg (fun m => PFin2 m → Γ Fin2.fz) Vec.toList_length_eq_n
 
       case H₄ => intros; rfl
   ) (
@@ -80,8 +78,7 @@ instance : MvQPF List' :=
       induction x
       . rfl
       . {
-        simp only [Vec.ofList, Vec.toList]
-        congr
+        rename_i h t ih; exact congrArg (h :: ·) ih
       }
   )
 

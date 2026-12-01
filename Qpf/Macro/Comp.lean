@@ -166,7 +166,8 @@ protected def instMvQPFComp (F : TypeFun n) (Gs : Fin2 n → TypeFun m)
 structure ElabQpfResult (u : Level) (arity : Nat) where
   F : Q(TypeFun.{u,u} $arity)
   qpf     : Q(@MvQPF _ $F) := by exact q(by infer_instance)
-deriving Inhabited
+
+instance : Inhabited (ElabQpfResult u arity) := ⟨⟨(default : Expr), (default : Expr)⟩⟩
 
 def isLiveVar (varIds : List.Vector FVarId n) (id : FVarId) := varIds.toList.contains id
 

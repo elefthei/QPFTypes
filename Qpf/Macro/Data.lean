@@ -1,3 +1,4 @@
+import Batteries.Tactic.OpenPrivate
 import Mathlib.Data.QPF.Multivariate.Constructions.Cofix
 import Mathlib.Data.QPF.Multivariate.Constructions.Fix
 
@@ -91,13 +92,13 @@ private def addSuffixToDeclIdent {m} [Monad m] [MonadResolveName m] (declId : Sy
 open private elabInductiveViews from Lean.Elab.MutualInductive in
 open private elabCtors from Lean.Elab.Inductive in
 private def elabInductiveView (vars : Array Expr) (view : InductiveView) : TermElabM Unit := do
-  let view := {
+  let step : InductiveElabStep1 := {
     view
     elabCtors := fun rs r params => do
       let ctors ← elabCtors (rs.map (·.indFVar)) params r
       return { ctors }
   }
-  let _ ← elabInductiveViews vars #[view]
+  let _ ← elabInductiveViews vars #[step]
 
 open Parser in
 /--
