@@ -7,5 +7,6 @@ import Test.List
 import Test.Misc
 import Test.Tree
 -- import Test.Variable
+import Test.UniversePoly
 import Test.WithBindersInCtor
 import Test.Wrap

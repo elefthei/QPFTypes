@@ -107,7 +107,7 @@ open Parser in
   That is, it defines a type with exactly as many constructor as the input type, but such that
   all constructors are constants (take no arguments).
 -/
-def mkHeadT (view : InductiveView) : CommandElabM Name := do
+def mkHeadT (view : InductiveView) (polymorphic : Bool := false) : CommandElabM Name := do
   let (declName, declId, shortDeclName) ← addSuffixToDeclId view.declId "HeadT"
   withQPFTraceNode m!"defining `{declName}`" (tag := "mkHeadT") <| do
   -- If the original declId was `MyType`, we want to register the head type under `MyType.HeadT`
@@ -127,12 +127,12 @@ def mkHeadT (view : InductiveView) : CommandElabM Name := do
       : CtorView
     }
 
-  -- let type ← `(Type $(mkIdent `u))
-
-  -- TODO: make `HeadT` universe polymorphic
+  let headLevel := `u_qpf
+  let type? ← if polymorphic then some <$> `(Type $(mkIdent headLevel)) else pure none
   let view := { view with
-    ctors, declId, declName, shortDeclName, modifiers,
+    ctors, declId, declName, shortDeclName, modifiers, type?,
     binders         := view.binders.setArgs #[]
+    levelNames      := if polymorphic then [headLevel] else []
   }
 
   withQPFTraceNode "elabInductiveViews" <|
@@ -317,6 +317,7 @@ structure MkShapeResult where
 
 open Parser in
 def mkShape (view : DataView) : TermElabM MkShapeResult := do
+  let polymorphic := !view.levelNames.isEmpty
   -- If the original declId was `MyType`, we want to register the shape type under `MyType.Shape`
   let (declName, declId, shortDeclName) ← addSuffixToDeclId view.declId "Shape"
 
@@ -355,7 +356,7 @@ def mkShape (view : DataView) : TermElabM MkShapeResult := do
 
     runTermElabM (elabInductiveView · view)
 
-    let headTName ← mkHeadT view
+    let headTName ← mkHeadT view polymorphic
     let childTName ← mkChildT view r headTName
 
     let PId := mkIdent PName
