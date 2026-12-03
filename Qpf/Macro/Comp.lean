@@ -20,6 +20,7 @@
 import Mathlib.Data.QPF.Multivariate.Constructions.Comp
 import Mathlib.Data.QPF.Multivariate.Constructions.Const
 import Mathlib.Data.QPF.Multivariate.Constructions.Prj
+import Mathlib.Data.QPF.Multivariate.Constructions.Sigma
 import Mathlib.Data.Vector.Basic
 
 import Qpf.Qpf
@@ -163,11 +164,31 @@ protected def instMvQPFComp (F : TypeFun n) (Gs : Fin2 n → TypeFun m)
     MvQPF (Comp F Gs) :=
   inferInstance
 
+protected def instMvQPFSigma {A : Type u} (F : A → TypeFun.{u,u} n) [q : ∀ a, MvQPF (F a)] :
+    MvQPF (MvQPF.Sigma F) :=
+  inferInstance
+
+protected def instMvQPFPi {A : Type u} (F : A → TypeFun.{u,u} n) [q : ∀ a, MvQPF (F a)] :
+    MvQPF (MvQPF.Pi F) :=
+  inferInstance
+
 structure ElabQpfResult (u : Level) (arity : Nat) where
   F : Q(TypeFun.{u,u} $arity)
   qpf     : Q(@MvQPF _ $F) := by exact q(by infer_instance)
 
 def isLiveVar (varIds : List.Vector FVarId n) (id : FVarId) := varIds.toList.contains id
+
+/-- The universe `v` of `A : Type v`, or `none` if `v` could be unified with `u` -/
+def liftedFrom? (u : Level) (A : Expr) : MetaM (Option Level) := do
+  let v ← instantiateLevelMVars (← getDecLevel A)
+  if ← checkpointDefEq (mayPostpone := false) (isLevelDefEq v u) then
+    return none
+  -- Lean gives up on `max ?n 1 =?= 1`, which holds for `?n := 1`
+  let u ← instantiateLevelMVars u
+  if !v.hasMVar && (u.replace fun | .mvar _ => some v | _ => none).isEquiv v then
+    (collectLevelMVars {} (.sort u)).result.forM (assignLevelMVar · v)
+    return none
+  return some v
 
 open PrettyPrinter in
 mutual
@@ -231,9 +252,32 @@ partial def handleApp (vars : List.Vector FVarId arity) (target : Q(Type u)) : T
 
 partial def handleArrow (binderType body : Expr) (vars : List.Vector FVarId arity) (targetStx : Option Term := none) (normalized := false) : TermElabM (ElabQpfResult u arity) := do
   -- `mkAppM` would run at a new metavariable depth, where it may not assign `u`
-  let newTarget := mkApp2 (.const ``MvQPF.Arrow.Arrow [u]) binderType body
+  let arrow := match ← liftedFrom? u binderType with
+    | none   => .const ``MvQPF.Arrow.Arrow [u]
+    | some v => .const ``MvQPF.Arrow.LiftArrow [v, u]
+  let newTarget := mkApp2 arrow binderType body
   Meta.check newTarget
   elabQpf vars newTarget targetStx normalized
+
+/-- `Σ a : A, β a` (or `∀ a : A, β a`, if `pi`) is a QPF if `A` is dead, and `β a` is a QPF for every `a` -/
+partial def handleDep (pi : Bool) (A β : Expr) (vars : List.Vector FVarId arity) : TermElabM (ElabQpfResult u arity) := do
+  if A.hasAnyFVar (isLiveVar vars) then
+    throwError "The type of a variable that a constructor argument depends on may not contain live variables:\n  {A}"
+  let (F, qpf) ← withLocalDeclD (if β.isLambda then β.bindingName! else `a) A fun a => do
+    let res : ElabQpfResult u arity ← elabQpf vars (β.beta #[a])
+    return (← mkLambdaFVars #[a] res.F, ← mkLambdaFVars #[a] res.qpf)
+  let n := toExpr arity
+  let (F, qpf) := match ← liftedFrom? u A, pi with
+    | none,   false => (mkApp3 (.const ``MvQPF.Sigma [u]) n A F,
+                        mkApp4 (.const ``Macro.Comp.instMvQPFSigma [u]) n A F qpf)
+    | none,   true  => (mkApp3 (.const ``MvQPF.Pi [u]) n A F,
+                        mkApp4 (.const ``Macro.Comp.instMvQPFPi [u]) n A F qpf)
+    | some v, false => (mkApp3 (.const ``MvQPF.LiftSigma [v, u]) n A F,
+                        mkApp4 (.const ``MvQPF.LiftSigma.instMvQPF [v, u]) n A F qpf)
+    | some v, true  => (mkApp3 (.const ``MvQPF.LiftPi [v, u]) n A F,
+                        mkApp4 (.const ``MvQPF.LiftPi.instMvQPF [v, u]) n A F qpf)
+  Meta.check qpf
+  return { F, qpf }
 
 /--
   Elaborate the body of a qpf
@@ -247,10 +291,15 @@ partial def elabQpf {arity : Nat} (vars : List.Vector FVarId arity) (target : Q(
     handleLiveFVar vars target
   else if !target.hasAnyFVar isLiveVar then
     handleConst target
+  else if target.isAppOfArity ``_root_.Sigma 2 then
+    handleDep false target.appFn!.appArg! target.appArg! vars
   else if target.isApp then -- Could be pattern-matched here as well
     handleApp vars target
-  else if let .forallE _ binderType body .. := target then
-    handleArrow binderType body vars (normalized := normalized) (targetStx := targetStx)
+  else if let .forallE name binderType body bi := target then
+    if body.hasLooseBVars then
+      handleDep true binderType (.lam name binderType body bi) vars
+    else
+      handleArrow binderType body vars (normalized := normalized) (targetStx := targetStx)
   else if !normalized then
     let target ← whnfR target
     elabQpf vars target targetStx true
@@ -300,6 +349,8 @@ def elabQpfCompositionBody (view: QpfCompositionBodyView) :
     withLiveBinders view.liveBinders fun vars =>
     withoutAutoBoundImplicit <| do
       let target_expr ← elabTermEnsuringTypeQ (u:=u.succ.succ) view.target q(Type u)
+      -- Live variables may hide in the assignment of a metavariable, e.g., of an implicit argument
+      let target_expr : Q(Type u) ← instantiateMVars target_expr
       let arity := vars.toList.length
       let vars : List.Vector _ arity := ⟨vars.toList, rfl⟩
 
@@ -311,7 +362,15 @@ def elabQpfCompositionBody (view: QpfCompositionBodyView) :
       res.F.check
       res.qpf.check
 
-      let (F, qpf) ← withOptions (fun opt => opt.insert `pp.explicit true) <| do
+      -- The second universe of a lifted construction cannot be inferred from its arguments, so
+      -- print all universes, after assigning the smallest universe to those that are still free
+      let lifted := ((← instantiateMVars res.F).find? fun e =>
+        e.isConstOf ``MvQPF.LiftSigma || e.isConstOf ``MvQPF.LiftPi
+          || e.isConstOf ``MvQPF.Arrow.LiftArrow).isSome
+      if lifted then
+        (collectLevelMVars {} (← instantiateMVars res.F)).result.forM (assignLevelMVar · levelZero)
+      let (F, qpf) ← withOptions (fun opt => opt.insert `pp.explicit true
+          |>.insert `pp.universes lifted) <| do
         let F ← delab res.F
         let qpf ← delab res.qpf
         pure (F, qpf)

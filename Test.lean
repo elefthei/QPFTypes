@@ -3,6 +3,7 @@ import Test.Comp
 import Test.CoTree
 import Test.Dead
 import Test.DeadWrap
+import Test.Dependent
 import Test.List
 import Test.Misc
 import Test.Tree

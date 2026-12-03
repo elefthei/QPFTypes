@@ -416,7 +416,7 @@ def mkType (view : DataView) (base : Term × Term) : CommandElabM Unit :=
 
   elabCommandAndTrace
     (header := m!"elaborating qpf instance for {baseIdent} …") <|← `(
-      instance $baseQPFIdent:ident : MvQPF ($baseApplied) := $q
+      instance $baseQPFIdent:ident $view.deadBinders:bracketedBinder* : MvQPF ($baseApplied) := $q
   )
 
   elabCommandAndTrace

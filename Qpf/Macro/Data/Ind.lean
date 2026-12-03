@@ -154,6 +154,9 @@ def genRecursors (view : DataView) : CommandElabM Unit :=
   withQPFTraceNode "attempting to generate recursors for datatype"
     (tag := "genRecursors") <| do
 
+  if view.depBinders.any (!·.isEmpty) then
+    throwError "Recursors are not supported for constructors with dependent binders"
+
   let rec_type := view.getExpectedType
 
   let mapped := view.ctors.map (RecursionForm.extractWithName view.declName · rec_type)
