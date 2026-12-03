@@ -59,7 +59,7 @@ def RecField.occ (f : RecField) (val : Term) (pi : Bool) (body : Term → m Term
 
 /-- Generate the binders for the different recursors -/
 def mkRecursorBinder
-    (name : Name)
+    (type name : Name)
     (fields : Array RecField)
     (inclMotives : Bool) : m (TSyntax ``bracketedBinder) := do
   -- Implicit fields are passed by name
@@ -67,7 +67,9 @@ def mkRecursorBinder
     `(namedArgument| ($f.id:ident := $f.id:term))
   let args := (fields.filter (·.bi.isExplicit)).map (·.id)
 
-  let out ← `(motive $(Syntax.mkApp (mkIdent name) (named.map (⟨·.raw⟩ : _ → Term) ++ args)))
+  -- The full name: a field with the name of the constructor shadows the short one
+  let ctor := mkCIdent (type ++ name)
+  let out ← `(motive $(Syntax.mkApp ctor (named.map (⟨·.raw⟩ : _ → Term) ++ args)))
   let out ←
     if inclMotives then
       (fields.filter (·.recArgs?.isSome)).foldrM (init := out) fun f acc => do
@@ -187,7 +189,7 @@ def recFields (rec_type : Term) (ctor : CtorView) (dep : Array BinderView) :
   let mkField (id type : Syntax) (bi : BinderInfo) (arg pos size : Nat) : CommandElabM RecField := do
     let recArgs? ← if !occurs type then pure none else
       let (xs, res) ← binderViewsOfType (stripParens ⟨type⟩)
-      if res != rec_type || xs.any (fun x => !x.bi.isExplicit || occurs x.type) then
+      if stripParens ⟨res⟩ != rec_type || xs.any (fun x => !x.bi.isExplicit || occurs x.type) then
         throwErrorAt type "Cannot handle recursive forms"
       some <$> (xs.flatMap (·.id.getArgs)).mapM fresh
     return { id := ← fresh id, type := ⟨type⟩, bi, arg, pos, size, recArgs? }
@@ -208,7 +210,7 @@ def genRecursors (view : DataView) : CommandElabM Unit :=
     return (ctor.declName.replacePrefix view.declName .anonymous, ← recFields rec_type ctor dep)
 
   let ih_types ← mapped.mapM fun ⟨name, fields⟩ =>
-    mkRecursorBinder name fields true
+    mkRecursorBinder view.declName name fields true
 
   elabCommandAndTrace (header := "elaborating induction principle …") <|← `(
     @[elab_as_elim, induction_eliminator]
@@ -231,7 +233,7 @@ def genRecursors (view : DataView) : CommandElabM Unit :=
         (match · with $(← generateRecBody mapped true)))
 
   let casesOnTypes ← mapped.mapM fun ⟨name, fields⟩ =>
-    mkRecursorBinder name fields false
+    mkRecursorBinder view.declName name fields false
 
   elabCommandAndTrace (header := "elaborating casesOn (Prop) eliminator …") <|← `(
     @[elab_as_elim, cases_eliminator]

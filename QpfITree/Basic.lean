@@ -31,4 +31,19 @@ def corec {β ρ : Type _} {ε : Type u → Type u} (f : β → ITree.Base ε ρ
 def spin : ITree ε ρ :=
   corec (fun _ => .tau PUnit.unit) PUnit.unit
 
+/-- `corec f b` is the node that `f b` describes, with `corec f` applied to its subtrees -/
+theorem corec_eq {β ρ : Type _} {ε : Type u → Type u} (f : β → ITree.Base ε ρ β) (b : β) :
+    corec f b = MvQPF.Cofix.mk (MvFunctor.map (TypeVec.id ::: corec f) (f b)) :=
+  (MvQPF.Cofix.mk_dest _).symm.trans (congrArg _ (MvQPF.Cofix.dest_corec _ _))
+
+theorem spin_eq : (spin : ITree ε ρ) = .tau spin :=
+  corec_eq _ _
+
+/-- `corec` unfolds through `vis`, whose arguments are packed into a dependent pair -/
+example {α : Type u} (e : ε α) (t : ITree ε ρ)
+    (h : t = corec (fun _ => .vis ⟨α, e, fun _ => PUnit.unit⟩) PUnit.unit) :
+    t = .vis e fun _ => t := by
+  subst h
+  exact corec_eq _ _
+
 end ITree

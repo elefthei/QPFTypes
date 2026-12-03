@@ -6,6 +6,7 @@ import Test.DeadWrap
 import Test.Dependent
 import Test.List
 import Test.Misc
+import Test.Recursors
 import Test.Tree
 -- import Test.Variable
 import Test.UniversePoly

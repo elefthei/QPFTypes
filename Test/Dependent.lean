@@ -153,3 +153,138 @@ example {P : Branch I O α → Prop} (leaf : ∀ a, P (.leaf a)) (nat : ∀ f, (
   | leaf a => exact leaf a
   | nat f ih => exact nat f ih
   | dep k ih => exact dep k ih
+
+/-- A dependent function over an index in a smaller universe -/
+data AllTree (ε : Type → Type) ρ where
+  | ret (r : ρ)
+  | all (k : (α : Type) → ε α → AllTree ε ρ)
+
+example {P : AllTree ε ρ → Prop} (ret : ∀ r, P (.ret r))
+    (all : ∀ k, (∀ α e, P (k α e)) → P (.all k)) (t : AllTree ε ρ) : P t := by
+  induction t with
+  | ret r => exact ret r
+  | all k ih => exact all k ih
+
+/-- Binders with the name of their constructor, and with the names that the recursors use
+    themselves; and a recursive result in parentheses -/
+data Shadow (A : Type) (B : A → Type) ρ where
+  | mk (mk : A) (motive : B mk) (ih w : ρ) (proof : B mk → (Shadow A B ρ)) (val x : ρ)
+
+example {P : Shadow A B ρ → Prop} (h : ∀ a b r s f v x, (∀ y, P (f y)) → P (.mk a b r s f v x))
+    (t : Shadow A B ρ) : P t := by
+  induction t with
+  | mk a b r s f v x ih => exact h a b r s f v x ih
+
+/-- info: 'W.rec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+  #print axioms W.rec
+
+/-- info: 'FinTree.ind' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+  #print axioms FinTree.ind
+
+/-!
+## Computation rules
+`rec` and `casesType` compute, by `MvQPF.Fix.drec_mk`
+-/
+
+theorem W.rec_sup {motive : W A B ρ → Type}
+    (sup : ∀ a r f, (∀ x, motive (f x)) → motive (.sup a r f)) (a r f) :
+    @W.rec A B ρ motive sup (.sup a r f) = sup a r f fun x => @W.rec A B ρ motive sup (f x) :=
+  eq_of_heq (MvQPF.Fix.drec_mk _ _)
+
+example {motive : W A B ρ → Type} (sup : ∀ a r f, motive (.sup a r f)) (a r f) :
+    @W.casesType A B ρ motive sup (.sup a r f) = sup a r f :=
+  eq_of_heq (MvQPF.Fix.drec_mk _ _)
+
+/-- On a closed term: the length of the path along `true` -/
+example : @W.rec Bool (fun b => if b then Unit else Empty) Nat (fun _ => Nat)
+    (fun a _ _ ih => match a with | true => ih () + 1 | false => 0)
+    (.sup true 7 fun _ => .sup false 3 nofun) = 1 := by
+  simp [W.rec_sup]
+
+section
+variable {ε : Type → Type} {ρ : Type 1} {motive : FinTree ε ρ → Type 1}
+  (ret : ∀ r, motive (.ret r)) (tau : ∀ t, motive t → motive (.tau t))
+  (vis : ∀ {α} (e : ε α) k t, (∀ a, motive (k a)) → motive t → motive (.vis e k t))
+
+local notation "rec" => @FinTree.rec ε ρ motive ret tau @vis
+
+example (r) : rec (.ret r) = ret r :=
+  eq_of_heq (MvQPF.Fix.drec_mk _ _)
+
+example (t) : rec (.tau t) = tau t (rec t) :=
+  eq_of_heq (MvQPF.Fix.drec_mk _ _)
+
+example {α} (e : ε α) (k t) : rec (.vis e k t) = vis e k t (fun a => rec (k a)) (rec t) :=
+  eq_of_heq (MvQPF.Fix.drec_mk _ _)
+end
+
+example {motive : Branch I O α → Type} (leaf : ∀ a, motive (.leaf a))
+    (nat : ∀ f, (∀ n, motive (f n)) → motive (.nat f))
+    (dep : ∀ k, (∀ i o, motive (k i o)) → motive (.dep k)) (k) :
+    @Branch.rec I O α motive leaf nat dep (.dep k)
+      = dep k fun i o => @Branch.rec I O α motive leaf nat dep (k i o) :=
+  eq_of_heq (MvQPF.Fix.drec_mk _ _)
+
+/-!
+## Large constructors
+The functor of a constructor is printed and elaborated again, so it has to be printed in full
+-/
+
+/-- Eight packed binders: more than `pp.maxSteps` allows by default -/
+data Wide (A : Type) (B : A → Type) ρ where
+  | mk (a : A) (b : B a) (t : Wide A B ρ) (c : B a) (r : ρ) (k : B a → Wide A B ρ) (d : A) (s : ρ)
+
+example {P : Wide A B ρ → Prop}
+    (h : ∀ a b t c r k d s, P t → (∀ x, P (k x)) → P (.mk a b t c r k d s)) (t : Wide A B ρ) :
+    P t := by
+  induction t with
+  | mk a b t c r k d s iht ihk => exact h a b t c r k d s iht ihk
+
+/-- Sixteen: nested deeper than `pp.deepTerms.threshold` -/
+codata Deep (A : Type) (B : A → Type) ρ where
+  | mk (a : A) (b₁ : B a) (r₁ : ρ) (b₂ : B a) (r₂ : ρ) (b₃ : B a) (r₃ : ρ) (b₄ : B a) (r₄ : ρ)
+      (b₅ : B a) (r₅ : ρ) (b₆ : B a) (r₆ : ρ) (b₇ : B a) (r₇ : ρ) (k : B a → Deep A B ρ)
+
+/-- A proof inside the type of an argument, which `pp.proofs` hides by default -/
+codata WithProof ρ where
+  | mk (i : Fin (⟨3, Nat.succ_pos 2⟩ : { n : Nat // n > 0 }).val) (r : ρ) (t : WithProof ρ)
+
+/-!
+## Propositions
+An argument has to be a `Type`. A proposition is rejected, and can be wrapped in `PLift`
+-/
+
+set_option pp.mvars false in
+/--
+error: Application type mismatch: The argument
+  1 = 1
+has type
+  Prop
+of sort `Type` but is expected to have type
+  Type _
+of sort `Type (_ + 1)` in the application
+  PropArrow.Shape ρ x✝ ℕ (1 = 1)
+-/
+#guard_msgs in
+codata PropArrow ρ where
+  | mk : Nat → (1 = 1) → PropArrow ρ → PropArrow ρ
+
+set_option pp.mvars false in
+/--
+error: Application type mismatch: The argument
+  fun h => x✝
+has type
+  n < 5 → Type _
+but is expected to have type
+  ?_ n → Type _
+in the application
+  (_ : n < 5) × x✝
+-/
+#guard_msgs in
+codata PropBinder ρ where
+  | mk (n : Nat) (h : n < 5) (t : PropBinder ρ)
+
+codata PLiftBinder ρ where
+  | mk (n : Nat) (h : PLift (n < 5)) (t : PLiftBinder ρ)

@@ -468,10 +468,21 @@ def elabData : CommandElab := fun stx =>
   mkConstructors view shape
 
   if let .Data := view.command then
-    try genRecursors view
-    catch e =>
-      trace[QPF] m!"Failed to generate recursors.\
-        \n\n{e.toMessageData}"
+    -- Recursors are generated on a best-effort basis: if they cannot be generated, or do not
+    -- elaborate, the type is left without them
+    let saved ← get
+    unless saved.messages.hasErrors do
+      try genRecursors view
+      catch e =>
+        trace[QPF] m!"Failed to generate recursors.\
+          \n\n{e.toMessageData}"
+      let errors := (← get).messages.toList.filter (·.severity matches .error)
+      unless errors.isEmpty do
+        modify ({ · with env := saved.env, messages := saved.messages })
+        logWarning m!"Could not generate recursors for {view.declName}, \
+          see `set_option trace.QPF true`"
+        trace[QPF] m!"The recursors do not elaborate.\
+          \n\n{MessageData.joinSep (errors.map (·.data)) "\n\n"}"
 
 
 end Data.Command

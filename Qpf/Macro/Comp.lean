@@ -348,7 +348,11 @@ def elabQpfCompositionBody (view: QpfCompositionBodyView) :
     elabBinders view.deadBinders fun _deadVars =>
     withLiveBinders view.liveBinders fun vars =>
     withoutAutoBoundImplicit <| do
-      let target_expr ← elabTermEnsuringTypeQ (u:=u.succ.succ) view.target q(Type u)
+      -- An error in the target is the only one worth reporting: everything below depends on it
+      let target_expr ← withoutErrToSorry do
+        let target ← elabTermEnsuringTypeQ (u:=u.succ.succ) view.target q(Type u)
+        synthesizeSyntheticMVarsNoPostponing
+        pure target
       -- Live variables may hide in the assignment of a metavariable, e.g., of an implicit argument
       let target_expr : Q(Type u) ← instantiateMVars target_expr
       let arity := vars.toList.length
@@ -369,11 +373,18 @@ def elabQpfCompositionBody (view: QpfCompositionBodyView) :
           || e.isConstOf ``MvQPF.Arrow.LiftArrow).isSome
       if lifted then
         (collectLevelMVars {} (← instantiateMVars res.F)).result.forM (assignLevelMVar · levelZero)
+      -- `F` and `qpf` are elaborated again, so they are printed in full, without any `⋯`.
+      -- `delab` stores the position of a subterm as a source position, which is not a position
+      -- in the file: an error at such a position takes forever to report
+      let noPos (stx : Term) : Term := ⟨stx.raw.rewriteBottomUp (·.setInfo .none)⟩
       let (F, qpf) ← withOptions (fun opt => opt.insert `pp.explicit true
-          |>.insert `pp.universes lifted) <| do
+          |>.insert `pp.universes lifted
+          |>.insert `pp.proofs true
+          |>.insert `pp.deepTerms true
+          |>.insert `pp.maxSteps (.ofNat 1000000000)) <| do
         let F ← delab res.F
         let qpf ← delab res.qpf
-        pure (F, qpf)
+        pure (noPos F, noPos qpf)
 
       withQPFTraceNode "results …" <| do
         trace[QPF] "Functor (expr) := {res.F}"
