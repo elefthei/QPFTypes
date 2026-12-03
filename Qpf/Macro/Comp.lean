@@ -167,8 +167,6 @@ structure ElabQpfResult (u : Level) (arity : Nat) where
   F : Q(TypeFun.{u,u} $arity)
   qpf     : Q(@MvQPF _ $F) := by exact q(by infer_instance)
 
-instance : Inhabited (ElabQpfResult u arity) := ⟨⟨(default : Expr), (default : Expr)⟩⟩
-
 def isLiveVar (varIds : List.Vector FVarId n) (id : FVarId) := varIds.toList.contains id
 
 open PrettyPrinter in
@@ -232,7 +230,9 @@ partial def handleApp (vars : List.Vector FVarId arity) (target : Q(Type u)) : T
 
 
 partial def handleArrow (binderType body : Expr) (vars : List.Vector FVarId arity) (targetStx : Option Term := none) (normalized := false) : TermElabM (ElabQpfResult u arity) := do
-  let newTarget ← mkAppM ``MvQPF.Arrow.Arrow #[binderType, body]
+  -- `mkAppM` would run at a new metavariable depth, where it may not assign `u`
+  let newTarget := mkApp2 (.const ``MvQPF.Arrow.Arrow [u]) binderType body
+  Meta.check newTarget
   elabQpf vars newTarget targetStx normalized
 
 /--

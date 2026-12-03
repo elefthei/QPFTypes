@@ -197,7 +197,7 @@ def genRecursors (view : DataView) : CommandElabM Unit :=
   elabCommandAndTrace (header := "elaborating casesOn (Type _) eliminator …") <|← `(
     @[elab_as_elim]
     def $(view.shortDeclName ++ `casesType |> mkIdent):ident
-      { motive : $rec_type → Type}
+      { motive : $rec_type → Type _}
       $casesOnTypes*
       : (val : $rec_type) → motive val
     := $(mkIdent ``_root_.MvQPF.Fix.drec)

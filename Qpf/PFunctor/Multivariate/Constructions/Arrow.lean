@@ -23,10 +23,10 @@ namespace Arrow
   instance : MvFunctor (QpfArrow' x) := by unfold QpfArrow'; infer_instance
   instance : MvQPF (QpfArrow' x) := by unfold QpfArrow'; infer_instance
 
-  abbrev Arrow (x : Type u) : CurriedTypeFun 1
+  abbrev Arrow (x : Type u) : CurriedTypeFun.{u,u} 1
     := (x → ·)
 
-  abbrev Arrow' (x : Type u) : TypeFun 1
+  abbrev Arrow' (x : Type u) : TypeFun.{u,u} 1
     := TypeFun.ofCurried (Arrow x)
 
 
