@@ -159,15 +159,18 @@ Our automation needs to refer to instances of `MvQPF` by name.
 Since the name of those instances might change, we define our own aliasses
 to guard against this.
 -/
+@[instance_reducible]
 protected def instMvQPFComp (F : TypeFun n) (Gs : Fin2 n → TypeFun m)
     [q : MvQPF F] [qG : ∀ i, MvQPF (Gs i)] :
     MvQPF (Comp F Gs) :=
   inferInstance
 
+@[instance_reducible]
 protected def instMvQPFSigma {A : Type u} (F : A → TypeFun.{u,u} n) [q : ∀ a, MvQPF (F a)] :
     MvQPF (MvQPF.Sigma F) :=
   inferInstance
 
+@[instance_reducible]
 protected def instMvQPFPi {A : Type u} (F : A → TypeFun.{u,u} n) [q : ∀ a, MvQPF (F a)] :
     MvQPF (MvQPF.Pi F) :=
   inferInstance
@@ -372,7 +375,7 @@ def elabQpfCompositionBody (view: QpfCompositionBodyView) :
         e.isConstOf ``MvQPF.LiftSigma || e.isConstOf ``MvQPF.LiftPi
           || e.isConstOf ``MvQPF.Arrow.LiftArrow).isSome
       if lifted then
-        (collectLevelMVars {} (← instantiateMVars res.F)).result.forM (assignLevelMVar · levelZero)
+        (collectLevelMVars {} (← instantiateMVars res.F)).result.forM (assignLevelMVar · .zero)
       -- `F` and `qpf` are elaborated again, so they are printed in full, without any `⋯`.
       -- `delab` stores the position of a subterm as a source position, which is not a position
       -- in the file: an error at such a position takes forever to report

@@ -361,7 +361,7 @@ def mkShape (view : DataView) : TermElabM MkShapeResult := do
 
     let PId := mkIdent PName
     -- let u ← Elab.Term.mkFreshBinderName
-    let PDeclId := mkNode ``Command.declId #[PId, mkNullNode
+    let PDeclId := mkNode ``Command.declId #[mkIdent (`_root_ ++ PName), mkNullNode
       -- #[ TODO: make this universe polymorphic
       --   mkAtom ".{",
       --   mkNullNode #[u],

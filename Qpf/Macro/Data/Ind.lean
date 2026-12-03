@@ -57,19 +57,22 @@ def RecField.occ (f : RecField) (val : Term) (pi : Bool) (body : Term → m Term
   if xs.isEmpty then pure body
   else if pi then `(∀ $xs*, $body) else `(fun $xs* => $body)
 
-/-- Generate the binders for the different recursors -/
-def mkRecursorBinder
-    (type name : Name)
-    (fields : Array RecField)
-    (inclMotives : Bool) : m (TSyntax ``bracketedBinder) := do
+/-- The constructor `name` of `type`, applied to its fields -/
+def mkCtorApp (type name : Name) (fields : Array RecField) : m Term := do
   -- Implicit fields are passed by name
   let named ← (fields.filter (!·.bi.isExplicit)).mapM fun f =>
     `(namedArgument| ($f.id:ident := $f.id:term))
   let args := (fields.filter (·.bi.isExplicit)).map (·.id)
-
   -- The full name: a field with the name of the constructor shadows the short one
-  let ctor := mkCIdent (type ++ name)
-  let out ← `(motive $(Syntax.mkApp ctor (named.map (⟨·.raw⟩ : _ → Term) ++ args)))
+  return Syntax.mkApp (mkCIdent (type ++ name)) (named.map (⟨·.raw⟩ : _ → Term) ++ args)
+
+/-- Generate the binders for the different recursors -/
+def mkRecursorBinder
+    (type name : Name)
+    (fields : Array RecField)
+    (inclMotives : Bool)
+    (id : Ident := mkIdent (flattenForArg name)) : m (TSyntax ``bracketedBinder) := do
+  let out ← `(motive $(← mkCtorApp type name fields))
   let out ←
     if inclMotives then
       (fields.filter (·.recArgs?.isSome)).foldrM (init := out) fun f acc => do
@@ -79,7 +82,7 @@ def mkRecursorBinder
   let ty ← fields.foldrM (init := out) fun f acc =>
     if f.bi.isExplicit then `(($f.id : $f.type) → $acc) else `({$f.id : $f.type} → $acc)
 
-  `(bb | ($(mkIdent $ flattenForArg name) : $ty))
+  `(bb | ($id : $ty))
 
 def toEqLenNames     (x : Array α) : m $ Array Ident := x.mapM (fun _ => mkIdent <$> mkFreshBinderName)
 
@@ -200,6 +203,32 @@ def recFields (rec_type : Term) (ctor : CtorView) (dep : Array BinderView) :
   let dep ← dep.zipIdx.mapM fun (b, i) => mkField b.id b.type b.bi plain.size i dep.size
   return plain ++ dep
 
+/-- The computation rules of `rec`: for every constructor `c`, the theorem `rec_c` says that
+    `rec` on `c` is the minor premise of `c`, applied to the arguments of `c` and to `rec` of
+    its recursive arguments. They hold by `MvQPF.Fix.drec_mk` -/
+def genRecEquations (view : DataView) (mapped : Array (Name × Array RecField)) :
+    CommandElabM Unit := do
+  let rec_type := view.getExpectedType
+  -- The minor premises get fresh names: a field can have the name of a constructor
+  let minors ← toEqLenNames mapped
+  let minorBinders ← (mapped.zip minors).mapM fun ((name, fields), minor) =>
+    mkRecursorBinder view.declName name fields true minor
+  let minorArgs ← minors.mapM fun minor => `(@$minor)
+  -- `rec` is elaborated as an eliminator, which needs the expected type
+  let recOf (t : Term) : CommandElabM Term :=
+    `(($(mkCIdent <| view.declName ++ `rec) $minorArgs* $t : motive $t))
+
+  for ((name, fields), minor) in mapped.zip minors do
+    let fieldBinders ← fields.mapM fun f =>
+      if f.bi.isExplicit then `(bb| ($f.id : $f.type)) else `(bb| {$f.id : $f.type})
+    let ihs ← (fields.filter (·.recArgs?.isSome)).mapM fun f => f.occ f.id false recOf
+    let eqn := view.shortDeclName ++ Name.mkSimple s!"rec_{name.toStringWithSep "_" true}"
+    elabCommandAndTrace (header := m!"elaborating the computation rule {eqn} …") <|← `(
+      theorem $(mkIdent eqn):ident { motive : $rec_type → Type _} $minorBinders* $fieldBinders* :
+          $(← recOf (← mkCtorApp view.declName name fields))
+            = @$minor $(fields.map (·.id))* $ihs* :=
+        eq_of_heq (MvQPF.Fix.drec_mk _ _))
+
 def genRecursors (view : DataView) : CommandElabM Unit :=
   withQPFTraceNode "attempting to generate recursors for datatype"
     (tag := "genRecursors") <| do
@@ -214,7 +243,7 @@ def genRecursors (view : DataView) : CommandElabM Unit :=
 
   elabCommandAndTrace (header := "elaborating induction principle …") <|← `(
     @[elab_as_elim, induction_eliminator]
-    def $(view.shortDeclName ++ `ind |> mkIdent):ident
+    theorem $(view.shortDeclName ++ `ind |> mkIdent):ident
       { motive : $rec_type → Prop}
       $ih_types*
       : (val : $rec_type) → motive val
@@ -237,7 +266,7 @@ def genRecursors (view : DataView) : CommandElabM Unit :=
 
   elabCommandAndTrace (header := "elaborating casesOn (Prop) eliminator …") <|← `(
     @[elab_as_elim, cases_eliminator]
-    def $(view.shortDeclName ++ `cases |> mkIdent):ident
+    theorem $(view.shortDeclName ++ `cases |> mkIdent):ident
       { motive : $rec_type → Prop}
       $casesOnTypes*
       : (val : $rec_type) → motive val
@@ -253,3 +282,7 @@ def genRecursors (view : DataView) : CommandElabM Unit :=
       : (val : $rec_type) → motive val
     := $(mkIdent ``_root_.MvQPF.Fix.drec)
         (match · with $(← generateRecBody mapped false)))
+
+  -- The computation rules belong to the recursors: if one does not elaborate, `elabData` drops
+  -- them all
+  genRecEquations view mapped

@@ -12,8 +12,9 @@ import Test.Wrap
 /-!
 # Which types have recursors
 
-`data` generates `ind`, `rec`, `cases` and `casesType` on a best-effort basis: a type for which
-that fails is defined without them. This file pins which `data` types of the tests have them.
+`data` generates `ind`, `rec`, `cases` and `casesType`, and a computation rule `rec_c` of `rec`
+for every constructor `c`, on a best-effort basis: a type for which one of them fails is defined
+without any of them. This file pins which `data` types of the tests have them.
 -/
 
 open Lean Elab Command in
@@ -73,6 +74,19 @@ data Val α where
 
 example : Val Bool := .pair true (.Nat 1) (.Nat 2)
 
-/-- info: Val: [] -/
+-- The computation rules are dropped together with the recursors: the rule `rec_c` of the
+-- constructor `c` has the name of the constructor `rec_c`
+/-- warning: Could not generate recursors for Clash, see `set_option trace.QPF true` -/
 #guard_msgs in
-  #recursors Val
+data Clash α where
+  | c
+  | rec_c (a : α)
+
+example : Clash Nat := .rec_c 1
+
+/--
+info: Val: []
+Clash: []
+-/
+#guard_msgs in
+  #recursors Val Clash

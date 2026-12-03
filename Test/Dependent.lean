@@ -185,13 +185,14 @@ example {P : Shadow A B ρ → Prop} (h : ∀ a b r s f v x, (∀ y, P (f y)) �
 
 /-!
 ## Computation rules
-`rec` and `casesType` compute, by `MvQPF.Fix.drec_mk`
+`data` generates the computation rule `rec_c` of `rec` for every constructor `c`.
+`casesType` computes by `MvQPF.Fix.drec_mk`
 -/
 
-theorem W.rec_sup {motive : W A B ρ → Type}
+example {motive : W A B ρ → Type}
     (sup : ∀ a r f, (∀ x, motive (f x)) → motive (.sup a r f)) (a r f) :
     @W.rec A B ρ motive sup (.sup a r f) = sup a r f fun x => @W.rec A B ρ motive sup (f x) :=
-  eq_of_heq (MvQPF.Fix.drec_mk _ _)
+  W.rec_sup sup a r f
 
 example {motive : W A B ρ → Type} (sup : ∀ a r f, motive (.sup a r f)) (a r f) :
     @W.casesType A B ρ motive sup (.sup a r f) = sup a r f :=
@@ -211,13 +212,14 @@ variable {ε : Type → Type} {ρ : Type 1} {motive : FinTree ε ρ → Type 1}
 local notation "rec" => @FinTree.rec ε ρ motive ret tau @vis
 
 example (r) : rec (.ret r) = ret r :=
-  eq_of_heq (MvQPF.Fix.drec_mk _ _)
+  FinTree.rec_ret ret tau @vis r
 
 example (t) : rec (.tau t) = tau t (rec t) :=
-  eq_of_heq (MvQPF.Fix.drec_mk _ _)
+  FinTree.rec_tau ret tau @vis t
 
+/-- With an implicit argument `α` -/
 example {α} (e : ε α) (k t) : rec (.vis e k t) = vis e k t (fun a => rec (k a)) (rec t) :=
-  eq_of_heq (MvQPF.Fix.drec_mk _ _)
+  FinTree.rec_vis ret tau @vis e k t
 end
 
 example {motive : Branch I O α → Type} (leaf : ∀ a, motive (.leaf a))
@@ -225,7 +227,18 @@ example {motive : Branch I O α → Type} (leaf : ∀ a, motive (.leaf a))
     (dep : ∀ k, (∀ i o, motive (k i o)) → motive (.dep k)) (k) :
     @Branch.rec I O α motive leaf nat dep (.dep k)
       = dep k fun i o => @Branch.rec I O α motive leaf nat dep (k i o) :=
-  eq_of_heq (MvQPF.Fix.drec_mk _ _)
+  Branch.rec_dep leaf nat dep k
+
+/-- With an argument that has the name of the constructor -/
+example {motive : Shadow A B ρ → Type}
+    (mk : ∀ a b r s f v x, (∀ y, motive (f y)) → motive (.mk a b r s f v x)) (a b r s f v x) :
+    @Shadow.rec A B ρ motive mk (.mk a b r s f v x)
+      = mk a b r s f v x fun y => @Shadow.rec A B ρ motive mk (f y) :=
+  Shadow.rec_mk mk a b r s f v x
+
+/-- info: 'FinTree.rec_vis' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+  #print axioms FinTree.rec_vis
 
 /-!
 ## Large constructors
