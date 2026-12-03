@@ -91,3 +91,65 @@ codata LiveFst ρ where
 #guard_msgs in
 codata UnusedImplicit ρ where
   | mk {n : Nat} (r : ρ) (t : UnusedImplicit ρ)
+
+/-!
+## Recursors
+An argument of the recursive type, or a function into it, gives an induction hypothesis
+-/
+
+/--
+info: @W.ind : ∀ {A : Type} {B : A → Type} {ρ : Type} {motive : W A B ρ → Prop},
+  (∀ (a : A) (r : ρ) (f : B a → W A B ρ), (∀ (x : B a), motive (f x)) → motive (W.sup a r f)) →
+    ∀ (val : W A B ρ), motive val
+-/
+#guard_msgs in
+  #check @W.ind
+
+example {P : W A B ρ → Prop} (h : ∀ a r f, (∀ b, P (f b)) → P (.sup a r f)) (t : W A B ρ) : P t := by
+  induction t with
+  | sup a r f ih => exact h a r f ih
+
+example (t : W A B ρ) : ∃ a r f, t = .sup a r f := by
+  cases t with
+  | sup a r f => exact ⟨a, r, f, rfl⟩
+
+/-- An implicit binder, over a smaller universe, and direct recursion in- and outside of the pair -/
+data FinTree (ε : Type → Type) ρ where
+  | ret (r : ρ)
+  | tau (t : FinTree ε ρ)
+  | vis {α : Type} (e : ε α) (k : α → FinTree ε ρ) (t : FinTree ε ρ)
+
+/--
+info: @FinTree.rec : {ε : Type → Type} →
+  {ρ : Type 1} →
+    {motive : FinTree ε ρ → Type 1} →
+      ((x : ρ) → motive (FinTree.ret x)) →
+        ((x : FinTree ε ρ) → motive x → motive x.tau) →
+          ({α : Type} →
+              (e : ε α) →
+                (k : α → FinTree ε ρ) →
+                  (t : FinTree ε ρ) → ((x : α) → motive (k x)) → motive t → motive (FinTree.vis e k t)) →
+            (val : FinTree ε ρ) → motive val
+-/
+#guard_msgs in
+  #check @FinTree.rec
+
+example {P : FinTree ε ρ → Prop} (ret : ∀ r, P (.ret r)) (tau : ∀ t, P t → P (.tau t))
+    (vis : ∀ {α} (e : ε α) k t, (∀ a, P (k a)) → P t → P (.vis e k t)) (t : FinTree ε ρ) : P t := by
+  induction t with
+  | ret r => exact ret r
+  | tau t ih => exact tau t ih
+  | vis e k t ihk iht => exact vis e k t ihk iht
+
+/-- Functions into the recursive type that are dependent, or not in a constructor with dependent binders -/
+data Branch (I : Type) (O : I → Type) α where
+  | leaf : α → Branch I O α
+  | nat : (Nat → Branch I O α) → Branch I O α
+  | dep (k : (i : I) → O i → Branch I O α)
+
+example {P : Branch I O α → Prop} (leaf : ∀ a, P (.leaf a)) (nat : ∀ f, (∀ n, P (f n)) → P (.nat f))
+    (dep : ∀ k, (∀ i o, P (k i o)) → P (.dep k)) (t : Branch I O α) : P t := by
+  induction t with
+  | leaf a => exact leaf a
+  | nat f ih => exact nat f ih
+  | dep k ih => exact dep k ih
